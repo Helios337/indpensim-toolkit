@@ -1,0 +1,5 @@
+{
+  "source": "/Users/adi/Documents/Project For RP/100_Batches_IndPenSim_V3.csv",
+  "batch_column": "2-PAT control(PAT_ref:PAT ref)",
+  "n_batches": 100
+}

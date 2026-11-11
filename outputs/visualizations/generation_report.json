@@ -1,0 +1,42 @@
+{
+  "started": "2026-11-11T11:34:34.381495+00:00",
+  "sections": [
+    {
+      "name": "dataset_overview",
+      "status": "ok"
+    },
+    {
+      "name": "process_variables",
+      "status": "error",
+      "error": "'2-PAT control(PAT_ref:PAT ref)'"
+    },
+    {
+      "name": "raman_spectroscopy",
+      "status": "error",
+      "error": "'2-PAT control(PAT_ref:PAT ref)'"
+    },
+    {
+      "name": "batch_monitoring",
+      "status": "error",
+      "error": "'2-PAT control(PAT_ref:PAT ref)'"
+    },
+    {
+      "name": "measurement_availability",
+      "status": "ok"
+    },
+    {
+      "name": "statistical_analysis",
+      "status": "ok"
+    }
+  ],
+  "figure_count": 20,
+  "catalog": "/Users/adi/Documents/Project For RP/outputs/visualizations/FIGURE_CATALOG.md",
+  "gallery": "/Users/adi/Documents/Project For RP/outputs/visualizations/gallery.html",
+  "schema": {
+    "batch_column": "2-PAT control(PAT_ref:PAT ref)",
+    "time_column": "Time (h)",
+    "process_columns": 15,
+    "raman_columns": 2200,
+    "offline_columns": 5
+  }
+}

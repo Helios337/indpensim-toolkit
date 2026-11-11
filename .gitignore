@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Large datasets - adjust to your actual folder names
+data/
+dataset/
+datasets/
+
+# Temporary files
+*.log
+
+# Too large for GitHub (2.4 GB, exceeds 100 MB per-file limit)
+100_Batches_IndPenSim_V3.csv

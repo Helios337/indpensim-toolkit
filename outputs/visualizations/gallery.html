@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>IndPenSim Visualization Gallery</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 2rem; background: #f7f9fc; color: #1b2a4a; }
+    h1 { font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; }
+    .card { background: white; border-radius: 10px; padding: 1rem; box-shadow: 0 4px 16px rgba(27,42,74,.08); }
+    img { width: 100%; height: auto; border-radius: 6px; border: 1px solid #e2e8f0; }
+    h3 { font-size: 1rem; margin: .75rem 0 .35rem; }
+    p { font-size: .85rem; color: #5c6b7a; line-height: 1.4; }
+    .links a { margin-right: .75rem; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>IndPenSim Visualization Gallery</h1>
+  <p>20 figures under <code>/Users/adi/Documents/Project For RP/outputs/visualizations</code>. See <a href="../FIGURE_CATALOG.md">FIGURE_CATALOG.md</a>.</p>
+  <div class="grid">
+    
+<article class="card">
+  <a href="dataset_overview/dataset_overview.png"><img src="dataset_overview/dataset_overview.png" alt="Dataset composition infographic" loading="lazy"/></a>
+  <h3>Dataset composition infographic</h3>
+  <p>Summarize scale and data modalities for the digital-twin benchmark.</p>
+  <div class="links">
+    <a href="dataset_overview/dataset_overview.png">PNG</a>
+    <a href="dataset_overview/dataset_overview.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/batch_regime_distribution.png"><img src="dataset_overview/batch_regime_distribution.png" alt="Operating regime batch counts" loading="lazy"/></a>
+  <h3>Operating regime batch counts</h3>
+  <p>Shows balance across recipe, operator, APC, and fault regimes.</p>
+  <div class="links">
+    <a href="dataset_overview/batch_regime_distribution.png">PNG</a>
+    <a href="dataset_overview/batch_regime_distribution.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/observations_per_batch.png"><img src="dataset_overview/observations_per_batch.png" alt="Per-batch observation counts" loading="lazy"/></a>
+  <h3>Per-batch observation counts</h3>
+  <p>Reveals approximately uniform sampling density per batch.</p>
+  <div class="links">
+    <a href="dataset_overview/observations_per_batch.png">PNG</a>
+    <a href="dataset_overview/observations_per_batch.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/batch_duration_distribution.png"><img src="dataset_overview/batch_duration_distribution.png" alt="Fermentation time span by regime" loading="lazy"/></a>
+  <h3>Fermentation time span by regime</h3>
+  <p>Compares operational length across control strategies.</p>
+  <div class="links">
+    <a href="dataset_overview/batch_duration_distribution.png">PNG</a>
+    <a href="dataset_overview/batch_duration_distribution.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/missing_values_overview.png"><img src="dataset_overview/missing_values_overview.png" alt="Missing data by classification" loading="lazy"/></a>
+  <h3>Missing data by classification</h3>
+  <p>Offline assays typically sparse by design.</p>
+  <div class="links">
+    <a href="dataset_overview/missing_values_overview.png">PNG</a>
+    <a href="dataset_overview/missing_values_overview.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/missing_values_heatmap.png"><img src="dataset_overview/missing_values_heatmap.png" alt="Missingness heatmap" loading="lazy"/></a>
+  <h3>Missingness heatmap</h3>
+  <p>Use column_profile.csv for exhaustive Raman missing audit.</p>
+  <div class="links">
+    <a href="dataset_overview/missing_values_heatmap.png">PNG</a>
+    <a href="dataset_overview/missing_values_heatmap.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="dataset_overview/feature_availability.png"><img src="dataset_overview/feature_availability.png" alt="Measurement frequency proxy" loading="lazy"/></a>
+  <h3>Measurement frequency proxy</h3>
+  <p>Offline assays expected to appear less often than online sensors.</p>
+  <div class="links">
+    <a href="dataset_overview/feature_availability.png">PNG</a>
+    <a href="dataset_overview/feature_availability.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="process_variables/process_variable_distributions.png"><img src="process_variables/process_variable_distributions.png" alt="Univariate process distributions" loading="lazy"/></a>
+  <h3>Univariate process distributions</h3>
+  <p>Shows typical operating ranges; use for scaling and outlier screening.</p>
+  <div class="links">
+    <a href="process_variables/process_variable_distributions.png">PNG</a>
+    <a href="process_variables/process_variable_distributions.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="process_variables/process_regime_violin_box.png"><img src="process_variables/process_regime_violin_box.png" alt="Regime comparison" loading="lazy"/></a>
+  <h3>Regime comparison</h3>
+  <p>Highlights systematic shifts between recipe, operator, APC, and fault regimes.</p>
+  <div class="links">
+    <a href="process_variables/process_regime_violin_box.png">PNG</a>
+    <a href="process_variables/process_regime_violin_box.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="process_variables/process_variable_correlation.png"><img src="process_variables/process_variable_correlation.png" alt="Pairwise linear associations" loading="lazy"/></a>
+  <h3>Pairwise linear associations</h3>
+  <p>Identifies coupled dynamics (e.g., DO, OUR, off-gas); correlation ≠ causation.</p>
+  <div class="links">
+    <a href="process_variables/process_variable_correlation.png">PNG</a>
+    <a href="process_variables/process_variable_correlation.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="process_variables/process_pairplot.png"><img src="process_variables/process_pairplot.png" alt="Pairplot of process variables" loading="lazy"/></a>
+  <h3>Pairplot of process variables</h3>
+  <p>Visualize multivariate structure and regime separation.</p>
+  <div class="links">
+    <a href="process_variables/process_pairplot.png">PNG</a>
+    <a href="process_variables/process_pairplot.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="process_variables/fermentation_trajectories.png"><img src="process_variables/fermentation_trajectories.png" alt="Single-batch dynamics" loading="lazy"/></a>
+  <h3>Single-batch dynamics</h3>
+  <p>Shows coupled evolution of key signals during a recipe-driven reference batch.</p>
+  <div class="links">
+    <a href="process_variables/fermentation_trajectories.png">PNG</a>
+    <a href="process_variables/fermentation_trajectories.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="measurement_availability/online_vs_offline_measurements.png"><img src="measurement_availability/online_vs_offline_measurements.png" alt="Sensor vs assay timing" loading="lazy"/></a>
+  <h3>Sensor vs assay timing</h3>
+  <p>Offline assays must not be treated as instantaneously available at sample time.</p>
+  <div class="links">
+    <a href="measurement_availability/online_vs_offline_measurements.png">PNG</a>
+    <a href="measurement_availability/online_vs_offline_measurements.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="measurement_availability/assay_delay_visualization.png"><img src="measurement_availability/assay_delay_visualization.png" alt="Assay delay schematic" loading="lazy"/></a>
+  <h3>Assay delay schematic</h3>
+  <p>Clarifies decision-time availability for digital-twin feature engineering.</p>
+  <div class="links">
+    <a href="measurement_availability/assay_delay_visualization.png">PNG</a>
+    <a href="measurement_availability/assay_delay_visualization.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="measurement_availability/measurement_availability.png"><img src="measurement_availability/measurement_availability.png" alt="Availability fractions" loading="lazy"/></a>
+  <h3>Availability fractions</h3>
+  <p>Offline sparsity reflects assay sampling schedule.</p>
+  <div class="links">
+    <a href="measurement_availability/measurement_availability.png">PNG</a>
+    <a href="measurement_availability/measurement_availability.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="measurement_availability/assay_timestamp_comparison.png"><img src="measurement_availability/assay_timestamp_comparison.png" alt="Timestamp emulation" loading="lazy"/></a>
+  <h3>Timestamp emulation</h3>
+  <p>Side-by-side view of assay draw and modeling availability times.</p>
+  <div class="links">
+    <a href="measurement_availability/assay_timestamp_comparison.png">PNG</a>
+    <a href="measurement_availability/assay_timestamp_comparison.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="statistical_analysis/process_pca_biplot.png"><img src="statistical_analysis/process_pca_biplot.png" alt="Process PCA biplot" loading="lazy"/></a>
+  <h3>Process PCA biplot</h3>
+  <p>Shows multivariate process structure and variable contributions.</p>
+  <div class="links">
+    <a href="statistical_analysis/process_pca_biplot.png">PNG</a>
+    <a href="statistical_analysis/process_pca_biplot.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="statistical_analysis/process_clustering.png"><img src="statistical_analysis/process_clustering.png" alt="K-means exploration" loading="lazy"/></a>
+  <h3>K-means exploration</h3>
+  <p>Hypothesis-generating clusters; not validated fault taxonomy.</p>
+  <div class="links">
+    <a href="statistical_analysis/process_clustering.png">PNG</a>
+    <a href="statistical_analysis/process_clustering.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="statistical_analysis/outlier_distribution.png"><img src="statistical_analysis/outlier_distribution.png" alt="Univariate outlier screen" loading="lazy"/></a>
+  <h3>Univariate outlier screen</h3>
+  <p>Highlights extreme observations for manual review; not anomaly detection performance.</p>
+  <div class="links">
+    <a href="statistical_analysis/outlier_distribution.png">PNG</a>
+    <a href="statistical_analysis/outlier_distribution.svg">SVG</a>
+  </div>
+</article>
+
+<article class="card">
+  <a href="statistical_analysis/regime_statistical_comparison.png"><img src="statistical_analysis/regime_statistical_comparison.png" alt="Regime comparison tests" loading="lazy"/></a>
+  <h3>Regime comparison tests</h3>
+  <p>Indicates whether distributions differ by regime; not causal inference.</p>
+  <div class="links">
+    <a href="statistical_analysis/regime_statistical_comparison.png">PNG</a>
+    <a href="statistical_analysis/regime_statistical_comparison.svg">SVG</a>
+  </div>
+</article>
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "dataset_root": "/Users/adi/Documents/Project For RP/dataset",
+  "tabular_files_found": 1,
+  "tabular_files_profiled_successfully": 1,
+  "total_rows_across_all_scanned_tables_may_include_duplicates": 113935,
+  "largest_table": {
+    "path": "100_Batches_IndPenSim_V3.csv",
+    "rows": 113935
+  },
+  "unique_column_names_across_files": 2239,
+  "distinct_batch_ids_detected": 47361,
+  "raman_named_or_numbered_columns": 2202,
+  "numeric_raman_channels_detected": 2200,
+  "output_directory": "/Users/adi/Documents/Project For RP/indpensim_analysis",
+  "outputs": [
+    "table_file_profile.csv",
+    "column_profile.csv",
+    "column_classification.csv",
+    "batch_profile.csv",
+    "project_report_alignment.json",
+    "dataset_summary.json"
+  ]
+}
