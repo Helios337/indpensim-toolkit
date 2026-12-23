@@ -2,6 +2,23 @@
 
 A memory-conscious Python toolkit for inspecting the downloaded IndPenSim dataset (approximately 2.5 GB). It scans files recursively and processes large CSV/Parquet tables in chunks instead of loading the complete dataset into RAM.
 
+![Overview of the dataset](outputs/visualizations/dataset_overview/dataset_overview.png)
+
+## How it works
+
+```mermaid
+flowchart TD
+    data[("IndPenSim files<br/>about 2.5 GB")] --> inventory["01 Inventory<br/>what is there"]
+    inventory --> profile["02 Profile<br/>types, gaps, ranges, batches"]
+    profile --> extract["03 Extract one batch"]
+    extract --> plot["04 Plot trajectories and Raman"]
+    profile --> split["06 Split by batch<br/>train, validate, test"]
+    inventory --> mat["05 Inspect MATLAB files"]
+    profile --> figures["visualization/<br/>20 figures and a gallery"]
+```
+
+Large tables are read in chunks, so the whole dataset never has to fit in memory.
+
 ## What the scripts do
 
 | Script | Purpose | Main output |
@@ -139,6 +156,25 @@ python 06_make_batch_split.py --batch-profile indpensim_analysis/batch_profile.c
 ```
 
 The split is assigned by batch rather than by individual row. That prevents rows from the same fermentation batch from leaking across train/validation/test sets. The 91–100 fault-containing regime has only ten batches, so any split involving those batches will have small sample sizes; report that limitation when evaluating fault detection.
+
+## 9. Draw the figures
+
+```bash
+python -m visualization.generate_all --help
+```
+
+The finished figures are in `outputs/visualizations`, and `gallery.html` shows them all on one page.
+
+![Trajectories of the main process variables](outputs/visualizations/process_variables/multi_panel_process_trajectories.png)
+
+![Correlation between process variables](outputs/visualizations/process_variables/process_variable_correlation.png)
+
+## Test it
+
+There are no automated tests yet.
+To check that everything works, run `01_inventory.py` and open `file_manifest.csv`: every data file should be listed.
+Then run `02_profile.py` and open `project_report_alignment.json`.
+It compares what was found with the published dataset: 100 batches and 113,935 rows.
 
 ## Research and modelling guardrails
 
