@@ -32,9 +32,7 @@ file_path,column_name,classification,model_input_guidance
 100_Batches_IndPenSim_V3.csv,Viscosity(Viscosity_offline:centPoise),delayed_offline_assay,Do not treat as immediately available; apply the documented four-hour availability delay.
 100_Batches_IndPenSim_V3.csv,Fault reference(Fault_ref:Fault ref),unknown_needs_manual_review,Do not automatically include; inspect source documentation and measurement timing.
 100_Batches_IndPenSim_V3.csv,0 - Recipe driven 1 - Operator controlled(Control_ref:Control ref),unknown_needs_manual_review,Do not automatically include; inspect source documentation and measurement timing.
-100_Batches_IndPenSim_V3.csv,1- No Raman spec,raman_spectral_channel,Potential online spectral input; verify the measurement timestamp and preprocessing.
-100_Batches_IndPenSim_V3.csv, 1-Raman spec recorded,raman_spectral_channel,Potential online spectral input; verify the measurement timestamp and preprocessing.
-100_Batches_IndPenSim_V3.csv,2-PAT control(PAT_ref:PAT ref),unknown_needs_manual_review,Do not automatically include; inspect source documentation and measurement timing.
+100_Batches_IndPenSim_V3.csv,"1- No Raman spec, 1-Raman spec recorded, 2-PAT control(PAT_ref:PAT ref)",unknown_needs_manual_review,Says whether Raman or PAT control was in use (1 or 2); it is not a spectral channel.
 100_Batches_IndPenSim_V3.csv,Batch reference(Batch_ref:Batch ref),batch_identifier,Use for grouping/splitting; do not feed as a process measurement.
 100_Batches_IndPenSim_V3.csv,Batch ID,batch_identifier,Use for grouping/splitting; do not feed as a process measurement.
 100_Batches_IndPenSim_V3.csv,Fault flag,unknown_needs_manual_review,Do not automatically include; inspect source documentation and measurement timing.

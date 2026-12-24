@@ -1,9 +1,7 @@
 """Chunked data access, schema discovery, and cached aggregates for IndPenSim."""
 from __future__ import annotations
 
-import json
-import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -13,13 +11,23 @@ import pandas as pd
 from indpensim_utils import (
     batch_regime,
     classify_column,
+    detect_batch_column,
     detect_time_column,
+    portable_path,
     raman_channel_number,
+    read_header,
     read_table_chunks,
     safe_json_dump,
 )
 
 ASSAY_DELAY_H = 4.0
+
+CACHE_FILES = (
+    "batch_stats.parquet", "batch_stats_meta.json",
+    "column_missing.parquet", "missing_meta.json",
+    "process_frame.parquet",
+    "raman_channels.npy", "raman_mean.npy", "raman_std.npy", "raman_mean_meta.json",
+)
 
 
 @dataclass
@@ -48,34 +56,16 @@ class DatasetSchema:
 
 
 def resolve_batch_column(columns: list[str]) -> str:
-    """Prefer PAT_ref batch index (1-100) over generic Batch ID."""
-    lookup = {str(c): str(c) for c in columns}
-    for c in columns:
-        norm = re.sub(r"[^a-z0-9]", "", str(c).lower())
-        if "patref" in norm or (norm.endswith("patref") and "batch" not in norm):
-            if "pat" in norm:
-                return str(c)
-    for pattern in ("PAT_ref", "PAT ref", "pat_ref"):
-        for c in columns:
-            if pattern.lower() in str(c).lower():
-                return str(c)
-    for c in columns:
-        if "2-PAT control" in str(c) and "PAT" in str(c):
-            return str(c)
-    for c in columns:
-        norm = re.sub(r"[^a-z0-9]", "", str(c).lower())
-        if "batch" in norm and any(t in norm for t in ("ref", "number", "num")) and "batchid" not in norm:
-            return str(c)
-    for c in columns:
-        norm = re.sub(r"[^a-z0-9]", "", str(c).lower())
-        if norm == "batchid":
-            return str(c)
-    raise ValueError("No batch column found; expected PAT_ref or Batch_ref.")
+    """Return the column that holds the batch number (1-100)."""
+    column = detect_batch_column(columns)
+    if column is None:
+        raise ValueError("No batch column found; expected a name such as Batch ID or Batch_ref.")
+    return column
 
 
 def discover_schema(path: Path) -> DatasetSchema:
     path = path.expanduser().resolve()
-    header = pd.read_csv(path, nrows=0, encoding="utf-8-sig").columns.tolist()
+    header = read_header(path)
     time_col = detect_time_column(header) or "Time (h)"
     batch_col = resolve_batch_column(header)
     process_cols: list[str] = []
@@ -95,9 +85,9 @@ def discover_schema(path: Path) -> DatasetSchema:
         lower = name.lower()
         category, _ = classify_column(name)
         if category == "raman_spectral_channel":
-            raman_cols.append(name)
             ch = raman_channel_number(name)
             if ch is not None:
+                raman_cols.append(name)
                 raman_nums.append(ch)
             continue
         if "control_ref" in lower or "operator controlled" in lower:
@@ -148,7 +138,7 @@ def discover_schema(path: Path) -> DatasetSchema:
 class VisualizationConfig:
     data_path: Path
     output_root: Path = Path("outputs/visualizations")
-    cache_dir: Path = field(default_factory=lambda: Path("outputs/visualizations/cache"))
+    cache_dir: Optional[Path] = None  # defaults to <output_root>/cache
     chunksize: int = 5000
     trajectory_sample_rows: int = 2500
     scatter_sample_rows: int = 8000
@@ -163,7 +153,7 @@ class VisualizationConfig:
     def __post_init__(self) -> None:
         self.data_path = Path(self.data_path).expanduser().resolve()
         self.output_root = Path(self.output_root).expanduser().resolve()
-        self.cache_dir = Path(self.cache_dir).expanduser().resolve()
+        self.cache_dir = Path(self.cache_dir or self.output_root / "cache").expanduser().resolve()
 
 
 class DatasetEngine:
@@ -175,36 +165,14 @@ class DatasetEngine:
         self.cache_dir = config.cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
+    def clear_cache(self) -> None:
+        """Forget every saved aggregate, so that the next run reads the dataset again."""
+        for name in CACHE_FILES:
+            (self.cache_dir / name).unlink(missing_ok=True)
+
     def iter_chunks(self, usecols: Optional[list[str]] = None, chunksize: Optional[int] = None) -> Iterator[pd.DataFrame]:
         size = chunksize or self.config.chunksize
-        path = self.schema.source_path
-        if path.suffix.lower() in {".csv", ".txt", ".tsv"} and usecols is not None:
-            from indpensim_utils import sniff_delimiter
-
-            delimiter = sniff_delimiter(path)
-            try:
-                reader = pd.read_csv(
-                    path,
-                    sep=delimiter,
-                    usecols=lambda c: c in set(usecols),
-                    chunksize=size,
-                    low_memory=True,
-                    encoding="utf-8-sig",
-                    encoding_errors="replace",
-                    on_bad_lines="warn",
-                )
-            except TypeError:
-                reader = pd.read_csv(
-                    path, sep=delimiter, usecols=lambda c: c in set(usecols),
-                    chunksize=size, low_memory=True, encoding="utf-8-sig", on_bad_lines="warn",
-                )
-            yield from reader
-            return
-        for chunk in read_table_chunks(path, chunksize=size):
-            if usecols is not None:
-                present = [c for c in usecols if c in chunk.columns]
-                chunk = chunk[present]
-            yield chunk
+        yield from read_table_chunks(self.schema.source_path, chunksize=size, usecols=usecols)
 
     def _batch_series(self, frame: pd.DataFrame) -> pd.Series:
         return pd.to_numeric(frame[self.schema.batch_column], errors="coerce").astype("Int64")
@@ -268,7 +236,7 @@ class DatasetEngine:
         df = pd.DataFrame(rows)
         df.to_parquet(cache, index=False)
         safe_json_dump(
-            {"source": str(self.schema.source_path), "batch_column": self.schema.batch_column, "n_batches": len(df)},
+            {"source": portable_path(self.schema.source_path), "batch_column": self.schema.batch_column, "n_batches": len(df)},
             self.cache_dir / "batch_stats_meta.json",
         )
         return df

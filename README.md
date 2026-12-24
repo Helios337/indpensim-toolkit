@@ -14,10 +14,24 @@ flowchart TD
     extract --> plot["04 Plot trajectories and Raman"]
     profile --> split["06 Split by batch<br/>train, validate, test"]
     inventory --> mat["05 Inspect MATLAB files"]
-    profile --> figures["visualization/<br/>20 figures and a gallery"]
+    profile --> figures["visualization/<br/>36 figures and a gallery"]
 ```
 
 Large tables are read in chunks, so the whole dataset never has to fit in memory.
+
+## The published file has a broken header
+
+One column name in `100_Batches_IndPenSim_V3.csv` contains two commas, and the file does not put quotes around it:
+
+```text
+1- No Raman spec, 1-Raman spec recorded,2-PAT control(PAT_ref:PAT ref)
+```
+
+A program that reads the file sees three names there instead of one.
+Every column after it then gets the wrong name, including the batch number.
+Counting the batches that way gives 47,361 instead of 100.
+
+The scripts here notice the broken name and join it again, so you can use the file exactly as you downloaded it.
 
 ## What the scripts do
 
@@ -29,6 +43,8 @@ Large tables are read in chunks, so the whole dataset never has to fit in memory
 | `04_plot_batch.py` | Plots process trajectories for one batch and optionally one Raman spectrum | PNG plots |
 | `05_inspect_mat.py` | Inspects `.mat` variable names/dimensions and previews a selected variable while guarding against large legacy MAT loads | `*_mat_variables.csv` |
 | `06_make_batch_split.py` | Creates deterministic train/validation/test assignments by batch, grouped within the published operating regime | `batch_split.csv` |
+| `07_data_overview.py` | Writes a short, readable summary of one CSV file | `overview.md`, `first_50_rows.csv`, `column_profile.csv` |
+| `08_rank_batches.py` | Compares every batch with all the others and puts the most unusual one first | `batch_ranking.csv`, `batch_ranking.png` |
 
 ## 1. Install on macOS
 
@@ -53,8 +69,6 @@ Example (replace this with the real location on your Mac):
 ```bash
 DATA="$HOME/Downloads/IndPenSim"
 ```
-
-The published Mendeley dataset page refers to the batch reference under `2-PAT control (PAT_ref:PAT ref)`. If that folder exists in your extracted download, you can point `DATA` at its parent or at the folder itself.
 
 ## 3. First run: inventory the dataset
 
@@ -116,7 +130,7 @@ Specify the columns exactly as written in the CSV header:
 
 ```bash
 python 04_plot_batch.py --data-dir "$DATA" --file "path/to/large_table.csv" --batch 95 \
-  --columns "Time (h),pH (pH),Temperature (T)" --output-dir indpensim_analysis/plots
+  --columns "pH(pH:pH),Temperature(T:K)" --output-dir indpensim_analysis/plots
 ```
 
 Plot a Raman spectrum from one row in the selected batch:
@@ -160,21 +174,69 @@ The split is assigned by batch rather than by individual row. That prevents rows
 ## 9. Draw the figures
 
 ```bash
-python -m visualization.generate_all --help
+python -m visualization.generate_all --data-path "$DATA/100_Batches_IndPenSim_V3.csv"
 ```
 
-The finished figures are in `outputs/visualizations`, and `gallery.html` shows them all on one page.
+This draws 36 figures and saves each one as PNG and SVG.
+Open `outputs/visualizations/gallery.html` to see them all on one page.
+[FIGURE_CATALOG.md](outputs/visualizations/FIGURE_CATALOG.md) says what each figure shows and which data it uses.
+
+### Process
 
 ![Trajectories of the main process variables](outputs/visualizations/process_variables/multi_panel_process_trajectories.png)
 
 ![Correlation between process variables](outputs/visualizations/process_variables/process_variable_correlation.png)
 
+### Raman spectra
+
+![Raman spectra of one batch over time](outputs/visualizations/raman_spectroscopy/raman_spectral_heatmap.png)
+
+![Mean Raman spectrum of each operating regime](outputs/visualizations/raman_spectroscopy/raman_regime_variation.png)
+
+### Monitoring
+
+![Temperature of a faulty batch compared with the average of five good batches](outputs/visualizations/batch_monitoring/process_deviation_batch95.png)
+
+![Batches grouped by their process variables](outputs/visualizations/statistical_analysis/process_pca_biplot.png)
+
+### When each measurement is known
+
+![Online and laboratory measurements over time](outputs/visualizations/measurement_availability/online_vs_offline_measurements.png)
+
+## 10. Find unusual batches
+
+```bash
+python 08_rank_batches.py --data "$DATA/100_Batches_IndPenSim_V3.csv"
+```
+
+The script compares every batch with all the others, hour by hour, and puts the batch that moved furthest away first.
+`batch_ranking.csv` also says which variable was the main reason.
+
+![One dot per batch. The ten batches with a recorded fault are among the furthest away](indpensim_analysis/batch_ranking.png)
+
+The script never looks at the fault labels.
+Even so, all ten batches with a recorded fault are in the first 17 places out of 100.
+
+The other seven are batches 7, 20, 39, 44, 67, 73 and 75.
+In batches 7, 67 and 75 the pH falls to 5.7, 5.4 and 6.0, while it stays near 6.5 in a normal batch.
+
+Two limits to know about:
+
+- The score needs the whole batch, so it is for looking back and not for raising an alarm during a run.
+- This way of scoring was chosen after comparing a few on these same 100 batches. It describes this dataset, and other data can give a different result.
+
 ## Test it
 
-There are no automated tests yet.
-To check that everything works, run `01_inventory.py` and open `file_manifest.csv`: every data file should be listed.
-Then run `02_profile.py` and open `project_report_alignment.json`.
-It compares what was found with the published dataset: 100 batches and 113,935 rows.
+```bash
+pip install pytest
+python -m pytest
+```
+
+The tests need no download.
+They make a small dataset with the same broken header, run every script on it, and check the results.
+
+To check your copy of the real data, run `02_profile.py` and open `project_report_alignment.json`.
+Every value under `checks` should be `true`: 100 batches, 113,935 rows, and Raman channels 201 to 2400.
 
 ## Research and modelling guardrails
 
@@ -200,3 +262,8 @@ Column classification is intentionally conservative and name-based. Treat it as 
 6. Create `batch_split.csv` only after confirming that the detected batch identifiers are correct.
 
 Do not use any performance claims from the profile output; the scripts inspect the data and do not train or validate the monitoring/soft-sensor models.
+
+## Licence
+
+The code is under the [MIT License](LICENSE).
+The IndPenSim dataset has its own licence, given on its Mendeley Data page.

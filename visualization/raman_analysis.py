@@ -13,12 +13,11 @@ from sklearn.preprocessing import StandardScaler
 
 from indpensim_utils import batch_regime
 from visualization.data import DatasetEngine
-from visualization.style import PALETTE, add_subtitle, apply_style, regime_color, save_figure
+from visualization.style import PALETTE, REGIME_COLORS, add_subtitle, apply_style, regime_color, save_figure
 
 
 def generate(engine: DatasetEngine, out_dir: Path, catalog: list[dict[str, Any]], dpi: int) -> None:
     apply_style()
-    schema = engine.schema
     channels, mean, std = engine.compute_raman_mean_std()
 
     _example_spectrum(engine, channels, out_dir, catalog, dpi)
@@ -40,7 +39,7 @@ def _example_spectrum(engine: DatasetEngine, channels: np.ndarray, out_dir: Path
     row = pd.to_numeric(df.iloc[row_idx][schema.raman_columns], errors="coerce").to_numpy()
     fig, ax = plt.subplots(figsize=(10, 4.5))
     ax.plot(channels, row, color=PALETTE["purple"], lw=0.8)
-    ax.set_xlabel("Raman channel (reported index 201–2400)")
+    ax.set_xlabel("Raman channel")
     ax.set_ylabel("Intensity (a.u.)")
     ax.set_title(f"Raman spectrum (batch {bid}, t≈{df.iloc[row_idx][schema.time_column]:.1f} h)")
     add_subtitle(ax, "Single observation; channel axis uses dataset column indices")
@@ -89,7 +88,7 @@ def _batch_compare(engine, channels, out_dir, catalog, dpi) -> None:
         if counts.get(bid, 0) == 0:
             continue
         batch_mean = sums[bid] / counts[bid]
-        ax.plot(channels, batch_mean, lw=1.0, label=f"Batch {bid} ({batch_regime(bid)})")
+        ax.plot(channels, batch_mean, lw=1.0, color=regime_color(batch_regime(bid)), label=f"Batch {bid}, {batch_regime(bid)}")
     ax.set_xlabel("Raman channel")
     ax.set_ylabel("Mean intensity per batch (a.u.)")
     ax.set_title("Raman spectra compared across selected batches")
@@ -127,6 +126,7 @@ def _spectral_heatmap(engine, channels, out_dir, catalog, dpi) -> None:
         extent=[channels[0], channels[-1], t_centers[0], t_centers[-1]],
         cmap="magma",
     )
+    ax.grid(False)
     ax.set_xlabel("Raman channel")
     ax.set_ylabel("Process time (h)")
     ax.set_title(f"Raman spectral heatmap (batch {bid})")
@@ -159,7 +159,9 @@ def _regime_variation(engine, global_mean, out_dir, catalog, dpi) -> None:
         regime_means.setdefault(r, []).append(total / per_batch_count[bi])
     fig, ax = plt.subplots(figsize=(8, 5))
     data = [{"regime": r, "mean_intensity": v} for r, vals in regime_means.items() for v in vals]
-    sns.boxplot(data=pd.DataFrame(data), x="regime", y="mean_intensity", ax=ax, palette="husl")
+    sns.boxplot(data=pd.DataFrame(data), x="regime", y="mean_intensity", hue="regime", ax=ax, palette=REGIME_COLORS, legend=False)
+    ax.set_xlabel("Operating regime")
+    ax.set_ylabel("Mean intensity (a.u.)")
     ax.axhline(global_mean.mean(), color=PALETTE["coral"], ls="--", label="Global channel mean (scalar)")
     ax.set_title("Raman mean intensity variation across operating regimes")
     add_subtitle(ax, "Per-batch scalar: mean across all channels and times (exploratory summary)")
@@ -190,7 +192,7 @@ def _pca_analysis(engine, out_dir, catalog, dpi) -> None:
     ax0 = fig.add_subplot(gs[0, 0])
     for regime in sample["regime"].unique():
         mask = sample["regime"] == regime
-        ax0.scatter(scores[mask, 0], scores[mask, 1], s=12, alpha=0.5, label=regime, c=regime_color(regime))
+        ax0.scatter(scores[mask, 0], scores[mask, 1], s=12, alpha=0.5, label=regime, c=regime_color(regime), rasterized=True)
     ax0.set_xlabel("PC1")
     ax0.set_ylabel("PC2")
     ax0.set_title("PCA scores (Raman spectra)")

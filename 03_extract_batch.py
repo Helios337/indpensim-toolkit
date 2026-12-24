@@ -10,8 +10,8 @@ from pathlib import Path
 import pandas as pd
 
 from indpensim_utils import (
-    TABULAR_EXTENSIONS, batch_number_from_filename, detect_batch_column,
-    discover_files, human_bytes, read_table_chunks, safe_json_dump,
+    batch_number_from_filename, detect_batch_column, discover_tabular_files,
+    human_bytes, portable_path, read_table_chunks, safe_json_dump,
 )
 
 
@@ -96,11 +96,11 @@ def main() -> None:
 
     metadata = {
         "requested_batch": args.batch,
-        "source_file": str(source),
+        "source_file": portable_path(source),
         "source_file_size": human_bytes(source.stat().st_size),
         "batch_identifier_column": batch_col or "batch encoded in file name",
         "rows_written": "copied full per-batch file" if rows_written == -1 else rows_written,
-        "output_file": str(out_path),
+        "output_file": portable_path(out_path),
         "warning": "This is a row extraction only; it does not define valid model features or prevent delayed-assay leakage.",
     }
     safe_json_dump(metadata, out_path.with_suffix(".metadata.json"))

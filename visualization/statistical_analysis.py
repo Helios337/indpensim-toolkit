@@ -15,7 +15,7 @@ from sklearn.preprocessing import StandardScaler
 
 from indpensim_utils import batch_regime
 from visualization.data import DatasetEngine
-from visualization.style import PALETTE, add_subtitle, apply_style, regime_color, save_figure, short_label
+from visualization.style import CATEGORICAL, PALETTE, add_subtitle, apply_style, regime_color, save_figure, short_label
 from visualization.process_analysis import _pick_columns
 
 
@@ -48,10 +48,13 @@ def _process_pca(sample, cols, out_dir, catalog, dpi) -> None:
     fig, ax = plt.subplots(figsize=(9, 6))
     for regime in reg.unique():
         m = reg == regime
-        ax.scatter(scores[m, 0], scores[m, 1], s=14, alpha=0.45, label=regime, c=regime_color(regime))
+        ax.scatter(scores[m, 0], scores[m, 1], s=14, alpha=0.45, label=regime, c=regime_color(regime), rasterized=True)
     for i, col in enumerate(cols):
         ax.arrow(0, 0, loadings[i, 0] * 3, loadings[i, 1] * 3, color=PALETTE["navy"], alpha=0.5, head_width=0.03)
-        ax.text(loadings[i, 0] * 3.2, loadings[i, 1] * 3.2, short_label(col)[:20], fontsize=7)
+        ax.annotate(
+            short_label(col).split(" (")[0], (loadings[i, 0] * 3.2, loadings[i, 1] * 3.2), fontsize=8,
+            ha="center", bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": "none", "alpha": 0.75},
+        )
     ax.set_xlabel("PC1")
     ax.set_ylabel("PC2")
     ax.set_title("PCA biplot (process variables)")
@@ -75,15 +78,17 @@ def _clustering(sample, cols, out_dir, catalog, dpi) -> None:
     pca = PCA(n_components=2, random_state=42)
     pts = pca.fit_transform(Xs)
     fig, ax = plt.subplots(figsize=(8, 5))
-    scatter = ax.scatter(pts[:, 0], pts[:, 1], c=labels, cmap="tab10", s=12, alpha=0.5)
+    for cluster, color in zip(range(k), CATEGORICAL[1:]):
+        m = labels == cluster
+        ax.scatter(pts[m, 0], pts[m, 1], color=color, s=12, alpha=0.5, label=f"Cluster {cluster + 1}", rasterized=True)
     ax.set_xlabel("PC1")
     ax.set_ylabel("PC2")
     ax.set_title(f"K-means clustering (k={k}) in process PCA space")
     add_subtitle(ax, f"Exploratory only; k chosen to mirror four operating regimes; n={len(X):,} sample")
-    fig.colorbar(scatter, ax=ax, label="Cluster id")
+    ax.legend()
     save_figure(fig, out_dir, "process_clustering", dpi=dpi, catalog=catalog, meta=_meta(
         "K-means exploration", "Process PCA coordinates",
-        f"Reservoir sample", f"KMeans k={k}",
+        "Reservoir sample", f"KMeans k={k}",
         "Hypothesis-generating clusters; not validated fault taxonomy.",
         "Cluster count is not optimized; not ground-truth fault labels.",
     ))

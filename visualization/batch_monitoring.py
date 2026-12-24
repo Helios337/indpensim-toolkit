@@ -11,7 +11,7 @@ import seaborn as sns
 
 from indpensim_utils import batch_regime
 from visualization.data import DatasetEngine
-from visualization.style import PALETTE, add_subtitle, apply_style, regime_color, save_figure, short_label
+from visualization.style import PALETTE, REGIME_COLORS, add_subtitle, apply_style, save_figure, short_label
 
 
 def generate(engine: DatasetEngine, out_dir: Path, catalog: list[dict[str, Any]], dpi: int) -> None:
@@ -48,7 +48,7 @@ def _single_batch(engine, col, out_dir, catalog, dpi) -> None:
     ax.set_xlabel("Time (h)")
     ax.set_ylabel(short_label(col))
     ax.set_title(f"Batch trajectory (batch {bid}, fault-containing regime)")
-    add_subtitle(ax, f"Fault_ref documented for batches 91–100; batch fault flag in data")
+    add_subtitle(ax, "Batches 91–100 are the ones published as containing faults")
     save_figure(fig, out_dir, f"batch_trajectory_{bid}", dpi=dpi, catalog=catalog, meta=_meta(
         f"Batch {bid} monitoring", short_label(col), f"Batch {bid}", "Chronological sort",
         "Fault-regime trajectory for digital-twin monitoring context.",
@@ -62,7 +62,7 @@ def _healthy_vs_fault(engine, col, out_dir, catalog, dpi) -> None:
     for bid, style in [(healthy, PALETTE["teal"]), (fault, PALETTE["coral"])]:
         df = engine.extract_batch(bid, [schema.time_column, col])
         t = pd.to_numeric(df[schema.time_column], errors="coerce")
-        ax.plot(t, pd.to_numeric(df[col], errors="coerce"), lw=1.4, color=style, label=f"Batch {bid} ({batch_regime(bid)})")
+        ax.plot(t, pd.to_numeric(df[col], errors="coerce"), lw=1.4, color=style, label=f"Batch {bid}, {batch_regime(bid)}")
     ax.set_xlabel("Time (h)")
     ax.set_ylabel(short_label(col))
     ax.set_title("Reference vs fault-containing batch comparison")
@@ -78,55 +78,48 @@ def _healthy_vs_fault(engine, col, out_dir, catalog, dpi) -> None:
 def _golden_batch(engine, col, out_dir, catalog, dpi) -> None:
     schema = engine.schema
     frame = engine.load_process_frame()
-    bids = pd.to_numeric(frame[schema.batch_column], errors="coerce")
-    refs = list(engine.config.reference_batches)
-    series: list[np.ndarray] = []
-    t_ref = None
-    for bid in refs:
-        sub = frame.loc[bids == bid, [schema.time_column, col]]
-        if sub.empty:
-            continue
-        sub = sub.sort_values(schema.time_column)
-        t = pd.to_numeric(sub[schema.time_column], errors="coerce").to_numpy()
-        y = pd.to_numeric(sub[col], errors="coerce").to_numpy()
-        if t_ref is None:
-            t_ref = t
-        if len(y) == len(t_ref):
-            series.append(y)
-    if not series:
+    values = pd.DataFrame({
+        "batch": pd.to_numeric(frame[schema.batch_column], errors="coerce"),
+        "time": pd.to_numeric(frame[schema.time_column], errors="coerce").round(3),
+        "value": pd.to_numeric(frame[col], errors="coerce"),
+    })
+    values = values[values["batch"].isin(engine.config.reference_batches)]
+    if values.empty:
         return
-    stack = np.vstack(series)
-    median = np.nanmedian(stack, axis=0)
-    q25 = np.nanpercentile(stack, 25, axis=0)
-    q75 = np.nanpercentile(stack, 75, axis=0)
+    # Batches run for different lengths, so line them up by time and keep the part that all of them cover.
+    table = values.pivot_table(index="time", columns="batch", values="value").dropna()
+    n_batches = table.shape[1]
+    quartiles = table.quantile([0.25, 0.5, 0.75], axis=1)
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    ax.plot(t_ref, median, color=PALETTE["navy"], lw=2, label="Golden profile (median)")
-    ax.fill_between(t_ref, q25, q75, color=PALETTE["teal"], alpha=0.25, label="IQR (batches 1–30)")
+    ax.plot(table.index, quartiles.loc[0.5], color=PALETTE["navy"], lw=1.2, label="Golden profile (median)")
+    ax.fill_between(table.index, quartiles.loc[0.25], quartiles.loc[0.75], color=PALETTE["teal"], alpha=0.35,
+                    label=f"Middle half of the {n_batches} batches")
     ax.set_xlabel("Time (h)")
     ax.set_ylabel(short_label(col))
     ax.set_title("Golden-batch reference profile")
-    add_subtitle(ax, "Median ± IQR across recipe-driven batches 1–30 (equal-length trajectories only)")
+    add_subtitle(ax, f"Median and quartiles of {n_batches} recipe-driven batches, over the time that all of them cover")
     ax.legend()
     save_figure(fig, out_dir, "golden_batch_reference", dpi=dpi, catalog=catalog, meta=_meta(
-        "Golden batch", short_label(col), "Batches 1–30", "Per-batch median/IQR aligned by index",
-        "Reference envelope for monitoring deviations; excludes batches with differing lengths.",
-        "Uses trajectory index alignment when time vectors match; review batch_stats for duration.",
+        "Golden batch", short_label(col), f"{n_batches} batches from the range 1–30", "Aligned by time, median and quartiles",
+        "Reference envelope for monitoring deviations.",
+        "Stops where the shortest reference batch ends.",
     ))
 
 
 def _deviation_plot(engine, col, out_dir, catalog, dpi) -> None:
     schema = engine.schema
     bid = 95
-    refs = list(engine.config.reference_batches[:5])
-    ref_curve = None
-    for bid_r in refs:
-        df = engine.extract_batch(bid_r, [schema.time_column, col])
-        y = pd.to_numeric(df[col], errors="coerce").to_numpy()
-        ref_curve = y if ref_curve is None else ref_curve + y
-    if ref_curve is None:
+    curves = []
+    for bid_r in engine.config.reference_batches[:5]:
+        ref = engine.extract_batch(bid_r, [schema.time_column, col])
+        if not ref.empty:
+            curves.append(pd.to_numeric(ref[col], errors="coerce").to_numpy())
+    if not curves:
         return
-    ref_curve = ref_curve / len(refs)
+    # Batches run for different lengths, so compare over the time that all of them cover.
+    shortest = min(len(curve) for curve in curves)
+    ref_curve = np.mean([curve[:shortest] for curve in curves], axis=0)
     df = engine.extract_batch(bid, [schema.time_column, col])
     t = pd.to_numeric(df[schema.time_column], errors="coerce")
     y = pd.to_numeric(df[col], errors="coerce").to_numpy()
@@ -148,15 +141,15 @@ def _deviation_plot(engine, col, out_dir, catalog, dpi) -> None:
 
 def _fault_distribution(batch_stats, out_dir, catalog, dpi) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
-    sns.countplot(data=batch_stats, x="regime", hue="regime", ax=axes[0], palette="husl", legend=False)
+    sns.countplot(data=batch_stats, x="regime", hue="regime", ax=axes[0], palette=REGIME_COLORS, legend=False)
     axes[0].set_title("Batches per regime")
     plt.setp(axes[0].xaxis.get_majorticklabels(), rotation=15, ha="right")
     sns.countplot(
         data=batch_stats, x="fault_reference", hue="regime", ax=axes[1],
-        palette="husl",
+        palette=REGIME_COLORS, legend=False,
     )
     axes[1].set_title("Fault reference flag distribution")
-    axes[1].set_xlabel("Fault reference (max per batch)")
+    axes[1].set_xlabel("Fault reference (max per batch, same colours)")
     fig.suptitle("Batch-level fault and regime distribution", fontweight="semibold")
     fig.tight_layout()
     save_figure(fig, out_dir, "fault_regime_distribution", dpi=dpi, catalog=catalog, meta=_meta(
@@ -171,12 +164,13 @@ def _regime_process_compare(engine, col, out_dir, catalog, dpi) -> None:
     schema = engine.schema
     frame["regime"] = pd.to_numeric(frame[schema.batch_column], errors="coerce").apply(batch_regime)
     fig, ax = plt.subplots(figsize=(9, 5))
-    sns.boxplot(data=frame, x="regime", y=col, hue="regime", ax=ax, palette="husl", linewidth=0.6, legend=False)
+    sns.boxplot(data=frame, x="regime", y=col, hue="regime", ax=ax, palette=REGIME_COLORS, linewidth=0.6, legend=False)
+    ax.set_xlabel("Operating regime")
     ax.set_ylabel(short_label(col))
     ax.set_title("Process behavior across operating regimes")
     plt.setp(ax.xaxis.get_majorticklabels(), rotation=15, ha="right")
     save_figure(fig, out_dir, "regime_process_comparison", dpi=dpi, catalog=catalog, meta=_meta(
-        "Regime boxplots", short_label(col), "All rows (process columns)", "PAT_ref regime mapping",
+        "Regime boxplots", short_label(col), "All rows (process columns)", "Regime from published batch ranges",
         "Shows distributional shifts in a core process variable between control policies.",
     ))
 

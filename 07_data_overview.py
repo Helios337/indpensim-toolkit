@@ -14,24 +14,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-
-def find_batch_column(columns: list[str]) -> str | None:
-    """Prefer the actual PAT reference field, then common batch-ID names."""
-    for col in columns:
-        norm = re.sub(r"[^a-z0-9]", "", str(col).lower())
-        if "patref" in norm:
-            return col
-    for col in columns:
-        norm = re.sub(r"[^a-z0-9]", "", str(col).lower())
-        if norm in {"batchref", "batchid", "batchnumber", "batchno"}:
-            return col
-    return None
+from indpensim_utils import detect_batch_column, portable_path, read_header, read_table_chunks
 
 
 def main() -> None:
@@ -49,13 +37,12 @@ def main() -> None:
         raise SystemExit(f"Dataset file not found: {data_path}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    header = pd.read_csv(data_path, nrows=0, encoding="utf-8-sig")
-    columns = header.columns.astype(str).tolist()
-    batch_col = args.batch_column or find_batch_column(columns)
+    columns = read_header(data_path)
+    batch_col = args.batch_column or detect_batch_column(columns)
     if args.batch_column and args.batch_column not in columns:
         raise SystemExit(f"Batch column '{args.batch_column}' not found. Check column names.")
 
-    sample = pd.read_csv(data_path, nrows=args.sample_rows, encoding="utf-8-sig", low_memory=False)
+    sample = next(read_table_chunks(data_path, chunksize=args.sample_rows))
     sample.to_csv(out_dir / "first_50_rows.csv", index=False)
 
     stats = {
@@ -71,10 +58,7 @@ def main() -> None:
     first_dtypes = {str(k): str(v) for k, v in sample.dtypes.items()}
 
     print(f"Scanning {data_path.name} in chunks of {args.chunksize:,} rows...")
-    for chunk_no, chunk in enumerate(
-        pd.read_csv(data_path, chunksize=args.chunksize, encoding="utf-8-sig", low_memory=False),
-        start=1,
-    ):
+    for chunk_no, chunk in enumerate(read_table_chunks(data_path, chunksize=args.chunksize), start=1):
         total_rows += len(chunk)
         for col in columns:
             series = chunk[col]
@@ -123,7 +107,7 @@ def main() -> None:
     profile.to_csv(out_dir / "column_profile.csv", index=False)
 
     summary = {
-        "dataset_file": str(data_path),
+        "dataset_file": portable_path(data_path),
         "file_size_gb": round(data_path.stat().st_size / (1024**3), 3),
         "total_rows": total_rows,
         "total_columns": len(columns),
