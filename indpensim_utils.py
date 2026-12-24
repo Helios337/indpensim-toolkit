@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import re
 import warnings
 from pathlib import Path
@@ -61,6 +60,52 @@ def sniff_delimiter(path: Path) -> str:
         return ","
 
 
+# The published CSV has one column name with commas in it, written without quotes:
+#   1- No Raman spec, 1-Raman spec recorded,2-PAT control(PAT_ref:PAT ref)
+# A CSV reader sees three names, so every later column gets the name of the one two places before it.
+SPLIT_COLUMN_NAME = ("1- No Raman spec", "1-Raman spec recorded", "2-PAT control(PAT_ref:PAT ref)")
+
+
+def repair_header(names: list[str], fields_in_row: Optional[int] = None) -> list[str]:
+    """Join the column name that the published CSV header splits into three.
+
+    Nothing changes when the rows already have as many values as there are names.
+    """
+    if fields_in_row is not None and fields_in_row != len(names) - 2:
+        return names
+    for i in range(len(names) - 2):
+        if tuple(name.strip() for name in names[i:i + 3]) == SPLIT_COLUMN_NAME:
+            return names[:i] + [", ".join(SPLIT_COLUMN_NAME)] + names[i + 3:]
+    return names
+
+
+def read_header(path: Path) -> list[str]:
+    """Return the column names of a delimited or Parquet table, with the split name repaired."""
+    if path.suffix.lower() in {".parquet", ".pq"}:
+        import pyarrow.parquet as pq
+        return list(pq.ParquetFile(path).schema_arrow.names)
+    delimiter = sniff_delimiter(path)
+    names = pd.read_csv(path, sep=delimiter, nrows=0, encoding="utf-8-sig",
+                        encoding_errors="replace").columns.astype(str).tolist()
+    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+        rows = (row for row in csv.reader(handle, delimiter=delimiter) if row)
+        next(rows, None)
+        first_row = next(rows, None)
+    return repair_header(names, None if first_row is None else len(first_row))
+
+
+def portable_path(path: Path) -> str:
+    """Return a path that is safe to write into a report that gets shared.
+
+    It is relative to the current folder, or only the file name when the path is outside it,
+    so folder names from someone's computer never end up in a published file.
+    """
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.name
+
+
 def looks_like_delimited_text(path: Path) -> bool:
     """Avoid treating README/requirements/plain notes .txt files as tables."""
     try:
@@ -79,27 +124,31 @@ def discover_tabular_files(root: Path, exclude_paths: Optional[list[Path]] = Non
     return [p for p in files if p.suffix.lower() != ".txt" or looks_like_delimited_text(p)]
 
 
-def read_table_chunks(path: Path, chunksize: int = 20000) -> Iterator[pd.DataFrame]:
-    """Yield table chunks without reading a large CSV/Parquet file all at once."""
+def read_table_chunks(path: Path, chunksize: int = 20000,
+                      usecols: Optional[list[str]] = None) -> Iterator[pd.DataFrame]:
+    """Yield table chunks without reading a large CSV/Parquet file all at once.
+
+    `usecols` limits the read to those columns; names that are not in the table are ignored.
+    """
     suffix = path.suffix.lower()
     if suffix in {".csv", ".txt", ".tsv"}:
-        delimiter = sniff_delimiter(path)
-        try:
-            reader = pd.read_csv(
-                path,
-                sep=delimiter,
-                chunksize=chunksize,
-                low_memory=True,
-                encoding="utf-8-sig",
-                encoding_errors="replace",
-                on_bad_lines="warn",
-            )
-        except TypeError:  # compatibility with older pandas releases
-            reader = pd.read_csv(
-                path, sep=delimiter, chunksize=chunksize, low_memory=True,
-                encoding="utf-8-sig", on_bad_lines="warn"
-            )
-        yield from reader
+        names = read_header(path)
+        yield from pd.read_csv(
+            path,
+            sep=sniff_delimiter(path),
+            # Skip the header line instead of replacing it: pandas would see more names there than
+            # values in the rows, and quietly turn the first columns into an index.
+            names=names,
+            header=None,
+            skiprows=1,
+            index_col=False,
+            usecols=None if usecols is None else [name for name in names if name in set(usecols)],
+            chunksize=chunksize,
+            low_memory=True,
+            encoding="utf-8-sig",
+            encoding_errors="replace",
+            on_bad_lines="warn",
+        )
         return
 
     if suffix in {".parquet", ".pq"}:
@@ -108,7 +157,9 @@ def read_table_chunks(path: Path, chunksize: int = 20000) -> Iterator[pd.DataFra
         except ImportError as exc:
             raise RuntimeError("Parquet input requires pyarrow. Install it with: pip install pyarrow") from exc
         parquet_file = pq.ParquetFile(path)
-        for batch in parquet_file.iter_batches(batch_size=chunksize):
+        names = parquet_file.schema_arrow.names
+        columns = None if usecols is None else [name for name in names if name in set(usecols)]
+        for batch in parquet_file.iter_batches(batch_size=chunksize, columns=columns):
             yield batch.to_pandas()
         return
 
@@ -118,6 +169,8 @@ def read_table_chunks(path: Path, chunksize: int = 20000) -> Iterator[pd.DataFra
         excel = pd.ExcelFile(path)
         for sheet in excel.sheet_names:
             frame = pd.read_excel(path, sheet_name=sheet)
+            if usecols is not None:
+                frame = frame[[name for name in frame.columns if name in set(usecols)]]
             if not frame.empty:
                 frame.attrs["sheet_name"] = sheet
                 yield frame
@@ -184,6 +237,8 @@ def classify_column(name: str) -> tuple[str, str]:
         return "batch_identifier", "Use for grouping/splitting; do not feed as a process measurement."
     if detect_time_column([raw]):
         return "process_time", "Use to order observations or as a time axis; review before using as a feature."
+    if "patref" in norm:
+        return "unknown_needs_manual_review", "Says whether Raman or PAT control was in use (1 or 2); it is not a spectral channel."
     if raman_channel_number(raw) is not None or any(x in lower for x in ("raman", "spectrum", "spectra", "wavenumber")):
         return "raman_spectral_channel", "Potential online spectral input; verify the measurement timestamp and preprocessing."
     if any(x in norm for x in ("offline", "assay", "labresult", "laboratory", "sampleanalysis")):

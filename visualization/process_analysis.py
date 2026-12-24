@@ -1,17 +1,20 @@
 """Process variable exploration and time-series figures."""
 from __future__ import annotations
 
+from itertools import cycle
 from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
-import matplotlib.gridspec as gridspec
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
 from visualization.data import DatasetEngine
-from visualization.style import PALETTE, add_subtitle, apply_style, regime_color, save_figure, short_label
+from indpensim_utils import batch_regime
+from visualization.style import (
+    CATEGORICAL, PALETTE, REGIME_COLORS, add_subtitle, apply_style, regime_color, save_figure, short_label,
+)
 
 
 KEY_PROCESS_NAMES = (
@@ -52,7 +55,7 @@ def generate(engine: DatasetEngine, out_dir: Path, catalog: list[dict[str, Any]]
     schema = engine.schema
     frame = engine.load_process_frame()
     frame["batch_id"] = pd.to_numeric(frame[schema.batch_column], errors="coerce")
-    frame["regime"] = frame["batch_id"].apply(lambda b: __import__("indpensim_utils", fromlist=["batch_regime"]).batch_regime(b))
+    frame["regime"] = frame["batch_id"].apply(batch_regime)
 
     cols = _pick_columns(schema.process_columns)
     sample = frame.sample(min(cfg.scatter_sample_rows, len(frame)), random_state=42) if len(frame) > cfg.scatter_sample_rows else frame
@@ -79,8 +82,8 @@ def _distributions(sample: pd.DataFrame, cols: list[str], out_dir: Path, catalog
         ax.set_xlabel("")
     for ax in axes[len(cols):]:
         ax.axis("off")
-    fig.suptitle("Distributions of key online process variables", fontweight="semibold", color=PALETTE["navy"])
-    add_subtitle(axes[0], f"Reservoir sample n={len(sample):,} rows (full dataset n={len(sample):,} if smaller)")
+    fig.suptitle(f"Distributions of key online process variables (sample of {len(sample):,} rows)",
+                 fontweight="semibold", color=PALETTE["navy"])
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     save_figure(fig, out_dir, "process_variable_distributions", dpi=dpi, catalog=catalog, meta=_meta(
         "Univariate process distributions", ", ".join(short_label(c) for c in cols),
@@ -91,23 +94,28 @@ def _distributions(sample: pd.DataFrame, cols: list[str], out_dir: Path, catalog
 
 
 def _violin_box(frame: pd.DataFrame, cols: list[str], out_dir: Path, catalog: list, dpi: int) -> None:
-    melted = frame[["regime"] + cols].melt(id_vars="regime", var_name="variable", value_name="value")
-    melted["variable"] = melted["variable"].map(short_label)
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    sns.boxplot(data=melted, x="variable", y="value", hue="regime", ax=axes[0], palette="husl", linewidth=0.6)
-    axes[0].set_title("Box plots by operating regime")
-    axes[0].tick_params(axis="x", rotation=30)
-    sns.violinplot(
-        data=melted, x="variable", y="value", hue="regime", ax=axes[1],
-        split=False, density_norm="width", inner="quartile",
-    )
-    axes[1].set_title("Violin plots by operating regime")
-    axes[1].tick_params(axis="x", rotation=30)
+    # The variables have very different scales, so each one gets its own panel.
+    order = [regime for regime in REGIME_COLORS if regime in set(frame["regime"])]
+    short_names = [regime.split(" (")[0].replace("-", "-\n") for regime in order]
+    nrow = int(np.ceil(len(cols) / 3))
+    fig, axes = plt.subplots(nrow, 3, figsize=(13, 4 * nrow), squeeze=False)
+    for ax, col in zip(axes.flat, cols):
+        plot = pd.DataFrame({"regime": frame["regime"], "value": pd.to_numeric(frame[col], errors="coerce")})
+        sns.violinplot(
+            data=plot, x="regime", y="value", hue="regime", order=order, hue_order=order, ax=ax,
+            palette=REGIME_COLORS, density_norm="width", inner="box", cut=0, linewidth=0.8, legend=False,
+        )
+        ax.set_title(short_label(col))
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+        ax.set_xticks(range(len(order)), short_names, fontsize=9)
+    for ax in axes.flat[len(cols):]:
+        ax.axis("off")
     fig.suptitle("Process variable distributions across operating regimes", fontweight="semibold")
     fig.tight_layout()
     save_figure(fig, out_dir, "process_regime_violin_box", dpi=dpi, catalog=catalog, meta=_meta(
         "Regime comparison", "Selected process columns × regime",
-        "All rows loaded for process columns only", "Melted long format",
+        "All rows loaded for process columns only", "One panel per variable",
         "Highlights systematic shifts between recipe, operator, APC, and fault regimes.",
         "Does not imply causation; confounded by batch-wise operating policy.",
     ))
@@ -135,17 +143,14 @@ def _pairplot(sample: pd.DataFrame, cols: list[str], out_dir: Path, catalog: lis
         plot[c] = pd.to_numeric(plot[c], errors="coerce")
     plot["regime"] = plot["regime"].astype(str)
     g = sns.pairplot(
-        plot, vars=cols, hue="regime", corner=True, diag_kind="kde",
-        plot_kws={"alpha": 0.25, "s": 8, "linewidth": 0},
+        plot, vars=cols, hue="regime", corner=True, diag_kind="kde", palette=REGIME_COLORS,
+        plot_kws={"alpha": 0.25, "s": 8, "linewidth": 0, "rasterized": True},
         height=2.2,
     )
     for ax in g.axes.flat:
         if ax is not None:
-            labels = ax.get_xticklabels() + ax.get_yticklabels()
-            for c in cols:
-                if c in (ax.get_xlabel(), ax.get_ylabel()):
-                    ax.set_xlabel(short_label(c))
-                    ax.set_ylabel(short_label(c))
+            ax.set_xlabel(short_label(ax.get_xlabel()).replace(" ", "\n"), fontsize=9)
+            ax.set_ylabel(short_label(ax.get_ylabel()).replace(" ", "\n"), fontsize=9)
     g.fig.suptitle("Pairwise process relationships (sampled)", y=1.02, fontweight="semibold")
     g.savefig(out_dir / "process_pairplot.png", dpi=dpi, bbox_inches="tight")
     g.savefig(out_dir / "process_pairplot.svg", bbox_inches="tight")
@@ -158,7 +163,7 @@ def _pairplot(sample: pd.DataFrame, cols: list[str], out_dir: Path, catalog: lis
         "purpose": "Visualize multivariate structure and regime separation.",
         "variables": ", ".join(short_label(c) for c in cols),
         "subset": f"Reservoir sample n={len(sample):,}",
-        "preprocessing": "Regime colour from PAT_ref batch ranges",
+        "preprocessing": "Regime colour from published batch ranges",
         "interpretation": "Cloud overlap shows shared dynamics; separated clouds suggest regime-specific operation.",
         "limitations": "Sampled scatter; density estimates on sample only.",
     })
@@ -168,15 +173,13 @@ def _fermentation_trajectories(engine: DatasetEngine, cols: list[str], out_dir: 
     schema = engine.schema
     bid = engine.config.representative_batches[0]
     df = engine.extract_batch(bid, [schema.time_column, schema.batch_column] + cols)
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, axes = plt.subplots(len(cols), 1, figsize=(10, 1.7 * len(cols)), sharex=True, squeeze=False)
     time = pd.to_numeric(df[schema.time_column], errors="coerce")
-    for col in cols:
-        y = pd.to_numeric(df[col], errors="coerce")
-        ax.plot(time, y, label=short_label(col), linewidth=1.2)
-    ax.set_xlabel("Time (h)")
-    ax.set_title(f"Fermentation trajectories (batch {bid})")
-    add_subtitle(ax, "Online process variables vs process time")
-    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize=8)
+    for ax, col, color in zip(axes.flat, cols, cycle(CATEGORICAL)):
+        ax.plot(time, pd.to_numeric(df[col], errors="coerce"), color=color, linewidth=1.2)
+        ax.set_title(short_label(col), loc="left", fontsize=10)
+    axes[-1, 0].set_xlabel("Time (h)")
+    fig.suptitle(f"Fermentation trajectories (batch {bid})", fontweight="semibold")
     fig.tight_layout()
     save_figure(fig, out_dir, "fermentation_trajectories", dpi=dpi, catalog=catalog, meta=_meta(
         "Single-batch dynamics", f"Batch {bid}, " + ", ".join(short_label(c) for c in cols),
@@ -195,7 +198,7 @@ def _multi_panel_batches(engine: DatasetEngine, cols: list[str], batches: tuple[
         t = pd.to_numeric(df[schema.time_column], errors="coerce")
         for i, col in enumerate(cols):
             ax = axes[i, j]
-            ax.plot(t, pd.to_numeric(df[col], errors="coerce"), color=regime_color(__import__("indpensim_utils", fromlist=["batch_regime"]).batch_regime(bid)), lw=1.1)
+            ax.plot(t, pd.to_numeric(df[col], errors="coerce"), color=regime_color(batch_regime(bid)), lw=1.1)
             if i == 0:
                 ax.set_title(f"Batch {bid}", fontsize=10, fontweight="semibold")
             if j == 0:
@@ -206,7 +209,7 @@ def _multi_panel_batches(engine: DatasetEngine, cols: list[str], batches: tuple[
     fig.tight_layout()
     save_figure(fig, out_dir, "multi_panel_process_trajectories", dpi=dpi, catalog=catalog, meta=_meta(
         "Representative batch panel", f"Batches {batches}", "All observations per batch", "Chronological time order",
-        "Compares recipe (10), APC (45), and fault (95) fermentation signatures.",
+        "Compares recipe (10), operator (45), and fault (95) fermentation signatures.",
     ))
 
 
@@ -217,7 +220,7 @@ def _batch_comparison(engine: DatasetEngine, col: str, batches: tuple[int, ...],
         df = engine.extract_batch(bid, [schema.time_column, col])
         t = pd.to_numeric(df[schema.time_column], errors="coerce")
         y = pd.to_numeric(df[col], errors="coerce")
-        ax.plot(t, y, label=f"Batch {bid} ({__import__('indpensim_utils', fromlist=['batch_regime']).batch_regime(bid)})", lw=1.3)
+        ax.plot(t, y, color=regime_color(batch_regime(bid)), label=f"Batch {bid}, {batch_regime(bid)}", lw=1.3)
     ax.set_xlabel("Time (h)")
     ax.set_ylabel(short_label(col))
     ax.set_title(f"Batch-wise comparison: {short_label(col)}")

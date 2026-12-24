@@ -9,8 +9,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from indpensim_utils import (
-    TABULAR_EXTENSIONS, batch_number_from_filename, detect_batch_column,
-    detect_time_column, discover_files, raman_channel_number, read_table_chunks,
+    batch_number_from_filename, detect_batch_column, detect_time_column,
+    discover_tabular_files, raman_channel_number, read_table_chunks,
 )
 
 

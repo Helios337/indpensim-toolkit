@@ -5,11 +5,10 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from visualization.data import ASSAY_DELAY_H, DatasetEngine
+from visualization.data import DatasetEngine
 from visualization.style import PALETTE, add_subtitle, apply_style, save_figure, short_label
 
 
@@ -34,18 +33,19 @@ def generate(engine: DatasetEngine, out_dir: Path, catalog: list[dict[str, Any]]
 
 
 def _online_vs_offline_timeline(df, schema, online, offline, delay, bid, out_dir, catalog, dpi) -> None:
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, (top, bottom) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
     t = pd.to_numeric(df[schema.time_column], errors="coerce")
     if online:
-        ax.plot(t, pd.to_numeric(df[online[0]], errors="coerce"), color=PALETTE["teal"], label=f"Online: {short_label(online[0])}")
-    if offline:
-        off = offline[0]
-        y = pd.to_numeric(df[off], errors="coerce")
-        ax.scatter(t[y.notna()], y[y.notna()], color=PALETTE["gold"], s=28, label=f"Offline assay: {short_label(off)}", zorder=3)
-    ax.set_xlabel("Process time (h)")
-    ax.set_title(f"Online vs offline measurements (batch {bid})")
-    add_subtitle(ax, "Offline points appear at sampling time; availability for modeling requires +4 h delay")
-    ax.legend()
+        top.plot(t, pd.to_numeric(df[online[0]], errors="coerce"), color=PALETTE["teal"])
+        top.set_ylabel(short_label(online[0]))
+    top.set_title(f"Online sensor, measured all the time (batch {bid})", loc="left")
+    y = pd.to_numeric(df[offline[0]], errors="coerce")
+    bottom.scatter(t[y.notna()], y[y.notna()], color=PALETTE["gold"], s=28, zorder=3)
+    bottom.set_ylabel(short_label(offline[0]))
+    bottom.set_xlabel("Process time (h)")
+    bottom.set_title("Offline assay, measured now and then")
+    add_subtitle(bottom, f"Points are at the sampling time; a model can only use them {delay:g} h later")
+    fig.tight_layout()
     save_figure(fig, out_dir, "online_vs_offline_measurements", dpi=dpi, catalog=catalog, meta=_meta(
         "Sensor vs assay timing", "One online + one offline column",
         f"Batch {bid}", "Recorded timestamps as in CSV",
@@ -74,7 +74,6 @@ def _assay_delay_diagram(delay, out_dir, catalog, dpi) -> None:
 
 
 def _measurement_availability(df, schema, online, offline, out_dir, catalog, dpi) -> None:
-    t = pd.to_numeric(df[schema.time_column], errors="coerce")
     rows = []
     for col in online:
         present = pd.to_numeric(df[col], errors="coerce").notna()

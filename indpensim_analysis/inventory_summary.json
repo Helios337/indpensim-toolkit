@@ -1,5 +1,5 @@
 {
-  "dataset_root": "/Users/adi/Documents/Project For RP/dataset",
+  "dataset_root": "dataset",
   "file_count": 1,
   "total_file_bytes": 2566827626,
   "total_file_size_human": "2.39 GB",
@@ -9,5 +9,5 @@
   "tabular_files": 1,
   "matlab_files": 0,
   "archive_files": 0,
-  "output_directory": "/Users/adi/Documents/Project For RP/indpensim_analysis"
+  "output_directory": "indpensim_analysis"
 }

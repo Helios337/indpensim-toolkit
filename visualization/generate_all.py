@@ -8,6 +8,7 @@ import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
+from indpensim_utils import portable_path
 from visualization import (
     batch_monitoring,
     dataset_overview,
@@ -20,18 +21,18 @@ from visualization.data import DatasetEngine, VisualizationConfig
 from visualization.style import apply_style
 
 
-def write_figure_catalog(catalog: list[dict], path: Path, config: VisualizationConfig) -> None:
+def write_figure_catalog(catalog: list[dict], path: Path, config: VisualizationConfig, batch_column: str) -> None:
     lines = [
         "# IndPenSim Figure Catalog",
         "",
         f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
-        f"Source: `{config.data_path}`",
-        f"Batch column: PAT_ref (see `visualization/data.py` `resolve_batch_column`)",
+        f"Source: `{portable_path(config.data_path)}`",
+        f"Batch column: `{batch_column}`",
         "",
         "## Summary",
         "",
         f"- Figures: **{len(catalog)}**",
-        f"- Output root: `{config.output_root}`",
+        f"- Output root: `{portable_path(config.output_root)}`",
         "",
         "---",
         "",
@@ -89,13 +90,12 @@ def write_html_gallery(catalog: list[dict], path: Path, output_root: Path) -> No
 </head>
 <body>
   <h1>IndPenSim Visualization Gallery</h1>
-  <p>{len(catalog)} figures under <code>{output_root}</code>. See <a href="../FIGURE_CATALOG.md">FIGURE_CATALOG.md</a>.</p>
-  <motion class="grid">
+  <p>{len(catalog)} figures under <code>{portable_path(output_root)}</code>. See <a href="FIGURE_CATALOG.md">FIGURE_CATALOG.md</a>.</p>
+  <div class="grid">
     {''.join(cards)}
   </div>
 </body>
 </html>"""
-    html = html.replace('<motion class="grid">', '<div class="grid">')
     path.write_text(html, encoding="utf-8")
 
 
@@ -126,11 +126,7 @@ def main() -> None:
     )
     engine = DatasetEngine(config)
     if args.rebuild_cache:
-        engine.build_or_load_batch_stats(force=True)
-        engine.build_or_load_missing_summary(force=True)
-        cache_pf = config.cache_dir / "process_frame.parquet"
-        if cache_pf.is_file():
-            cache_pf.unlink()
+        engine.clear_cache()
 
     subdirs = {
         "overview": config.output_root / "dataset_overview",
@@ -165,13 +161,13 @@ def main() -> None:
             print(f"ERROR in {name}: {exc}")
 
     catalog_path = config.output_root / "FIGURE_CATALOG.md"
-    write_figure_catalog(catalog, catalog_path, config)
+    write_figure_catalog(catalog, catalog_path, config, engine.schema.batch_column)
     gallery_path = config.output_root / "gallery.html"
     write_html_gallery(catalog, gallery_path, config.output_root)
 
     report["figure_count"] = len(catalog)
-    report["catalog"] = str(catalog_path)
-    report["gallery"] = str(gallery_path)
+    report["catalog"] = portable_path(catalog_path)
+    report["gallery"] = portable_path(gallery_path)
     report["schema"] = {
         "batch_column": engine.schema.batch_column,
         "time_column": engine.schema.time_column,
@@ -186,6 +182,10 @@ def main() -> None:
     print(json.dumps(report, indent=2))
     print(f"Catalog: {catalog_path}")
     print(f"Gallery: {gallery_path}")
+
+    failed = [section["name"] for section in report["sections"] if section["status"] != "ok"]
+    if failed:
+        raise SystemExit(f"These sections did not finish, so their figures are missing: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

@@ -1,2 +1,2 @@
 relative_path,size_bytes,rows,columns,batch_column,time_column,batch_number_from_filename,read_status
-100_Batches_IndPenSim_V3.csv,2566827626,113935,2239,Batch ID,Time (h),,ok
+100_Batches_IndPenSim_V3.csv,2566827626,113935,2237,Batch ID,Time (h),,ok

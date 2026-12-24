@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
 from collections import Counter
 from pathlib import Path
 
@@ -13,9 +12,9 @@ import numpy as np
 import pandas as pd
 
 from indpensim_utils import (
-    TABULAR_EXTENSIONS, batch_regime, batch_number_from_filename, classify_column,
+    batch_regime, batch_number_from_filename, classify_column,
     detect_batch_column, detect_time_column, discover_tabular_files, human_bytes,
-    raman_channel_number, read_table_chunks, safe_json_dump,
+    portable_path, raman_channel_number, read_table_chunks, safe_json_dump,
 )
 
 EXPECTED_ROWS = 113_935
@@ -249,6 +248,8 @@ def main() -> None:
     successful_files = [x for x in file_profiles if x["read_status"] == "ok"]
     observed_batch_ids = sorted(batch_counts.keys(), key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else x))
     total_rows_all_files = int(sum(table_row_counts.values()))
+    # The download also has a table with one summary row per batch. It has no time column.
+    measurement_rows = sum(row["rows"] for row in file_profiles if row["time_column"])
     largest_table = max(table_row_counts.items(), key=lambda x: x[1]) if table_row_counts else (None, 0)
     explicit_online_count = int((profile_df["classification"] == "online_measurement_candidate").sum()) if not profile_df.empty else 0
     process_measurement_candidates = int((profile_df["classification"] == "process_measurement_candidate").sum()) if not profile_df.empty else 0
@@ -266,6 +267,7 @@ def main() -> None:
             "rows_in_largest_single_table": int(largest_table[1]),
             "largest_table_path": largest_table[0],
             "sum_of_rows_across_all_tabular_files": total_rows_all_files,
+            "sum_of_rows_in_tables_with_a_time_column": measurement_rows,
             "union_of_distinct_column_names": len(all_column_names),
             "raman_named_or_numbered_columns": len(raman_columns),
             "numeric_raman_channel_count_detected_from_names": len(numeric_raman_channels),
@@ -277,7 +279,7 @@ def main() -> None:
         "checks": {
             "batch_count_matches_100": len(observed_batch_ids) == EXPECTED_BATCHES,
             "a_single_table_matches_113935_rows": any(x == EXPECTED_ROWS for x in table_row_counts.values()),
-            "sum_of_table_rows_matches_113935": total_rows_all_files == EXPECTED_ROWS,
+            "sum_of_table_rows_matches_113935": measurement_rows == EXPECTED_ROWS,
             "raman_range_matches_201_to_2400": bool(numeric_raman_channels) and min(numeric_raman_channels) == 201 and max(numeric_raman_channels) == 2400,
             "online_count_is_heuristic_only": True,
         },
@@ -289,7 +291,7 @@ def main() -> None:
     safe_json_dump(report_check, output / "project_report_alignment.json")
 
     summary = {
-        "dataset_root": str(root),
+        "dataset_root": portable_path(root),
         "tabular_files_found": len(files),
         "tabular_files_profiled_successfully": len(successful_files),
         "total_rows_across_all_scanned_tables_may_include_duplicates": total_rows_all_files,
@@ -298,7 +300,7 @@ def main() -> None:
         "distinct_batch_ids_detected": len(observed_batch_ids),
         "raman_named_or_numbered_columns": len(raman_columns),
         "numeric_raman_channels_detected": len(numeric_raman_channels),
-        "output_directory": str(output),
+        "output_directory": portable_path(output),
         "outputs": [
             "table_file_profile.csv", "column_profile.csv", "column_classification.csv",
             "batch_profile.csv", "project_report_alignment.json", "dataset_summary.json",

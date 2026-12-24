@@ -1,6 +1,7 @@
 """Consistent scientific figure styling for IndPenSim visualizations."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -47,7 +48,7 @@ def apply_style() -> None:
             "axes.facecolor": PALETTE["light_bg"],
             "axes.edgecolor": PALETTE["slate"],
             "axes.labelcolor": PALETTE["navy"],
-            "axes.titleweight": "semibold",
+            "axes.titleweight": "bold",
             "axes.titlesize": 13,
             "axes.labelsize": 11,
             "xtick.color": PALETTE["slate"],
@@ -72,16 +73,24 @@ def apply_style() -> None:
 
 def short_label(column_name: str) -> str:
     """Human-readable axis label from IndPenSim column header."""
-    text = str(column_name)
-    if "(" in text and ":" in text:
-        base, rest = text.split("(", 1)
-        unit = rest.split(":", 1)[-1].rstrip(")")
-        name = base.strip()
-        return f"{name} ({unit})" if unit else name
-    return text.strip()
+    text = str(column_name).strip()
+    match = re.fullmatch(r"(?P<name>[^(]+)\([^:]*:(?P<unit>.*)\)", text)
+    if not match:
+        return text
+    name, unit = match["name"].strip(), match["unit"].strip()
+    # Some units repeat the variable name around the real unit, such as "PAA (g L^{-1})".
+    inner = re.search(r"\(([^()]*)\)$", unit)
+    if inner:
+        unit = inner[1].strip()
+    unit = re.sub(r"\s+(\w+)\^\{-1\}", r"/\1", unit)
+    return name if not unit or unit == name else f"{name} ({unit})"
 
 
 def add_subtitle(ax: plt.Axes, text: str) -> None:
+    """Put a line of small text between the title and the plot. Call it after setting the title."""
+    title = ax.get_title()
+    ax.set_title("")
+    ax.set_title(title, loc="left", pad=22)
     ax.text(
         0.0, 1.02, text,
         transform=ax.transAxes,
@@ -90,6 +99,19 @@ def add_subtitle(ax: plt.Axes, text: str) -> None:
         ha="left",
         va="bottom",
     )
+
+
+def move_exponents_into_labels(fig: plt.Figure) -> None:
+    """Write a factor such as 1e6 in the axis label, where it cannot collide with the title."""
+    fig.canvas.draw()
+    for ax in fig.axes:
+        for axis in (ax.xaxis, ax.yaxis):
+            offset = axis.get_offset_text()
+            match = re.fullmatch(r"1e(−|-)?(\d+)", offset.get_text())
+            if match and offset.get_visible():
+                sign = "-" if match[1] else ""
+                axis.set_label_text(f"{axis.get_label_text()} ×10$^{{{sign}{match[2]}}}$".strip())
+                offset.set_visible(False)
 
 
 def save_figure(
@@ -106,6 +128,7 @@ def save_figure(
     out_dir.mkdir(parents=True, exist_ok=True)
     png_path = out_dir / f"{stem}.png"
     svg_path = out_dir / f"{stem}.svg"
+    move_exponents_into_labels(fig)
     fig.savefig(png_path, dpi=dpi, bbox_inches="tight", facecolor="white")
     fig.savefig(svg_path, format="svg", bbox_inches="tight", facecolor="white")
     if catalog is not None and meta is not None:

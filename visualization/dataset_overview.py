@@ -40,7 +40,7 @@ def _composition_infographic(
     fig = plt.figure(figsize=(10, 6))
     gs = gridspec.GridSpec(2, 3, figure=fig, hspace=0.45, wspace=0.35)
     metrics = [
-        ("Batches", f"{len(batch_stats):,}", "Distinct PAT_ref batch IDs"),
+        ("Batches", f"{len(batch_stats):,}", "Distinct batch IDs"),
         ("Observations", f"{int(batch_stats['n_observations'].sum()):,}", "Rows in source table"),
         ("Process variables", f"{len(schema.process_columns)}", "Online / in-vessel measurements"),
         ("Raman channels", f"{len(schema.raman_columns)}", "Channels 201–2400 (verified names)"),
@@ -85,9 +85,9 @@ def _batch_regime_distribution(batch_stats: pd.DataFrame, out_dir: Path, catalog
         ax.text(bar.get_width() + 0.3, bar.get_y() + bar.get_height() / 2, str(n), va="center", fontsize=10)
     ax.set_xlabel("Number of batches")
     ax.set_title("Batch distribution by operating regime")
-    add_subtitle(ax, "Regimes from published batch ranges (PAT_ref batch index)")
+    add_subtitle(ax, "Regimes from published batch ranges")
     save_figure(fig, out_dir, "batch_regime_distribution", dpi=dpi, catalog=catalog, meta=_meta(
-        "Operating regime batch counts", "PAT_ref batch index → published regime labels",
+        "Operating regime batch counts", "Batch ID → published regime labels",
         "All batches", "Groupby regime", "Shows balance across recipe, operator, APC, and fault regimes.",
     ))
 
@@ -97,7 +97,7 @@ def _observations_per_batch(batch_stats: pd.DataFrame, out_dir: Path, catalog: l
     order = batch_stats.sort_values("batch_id")
     palette = [regime_color(r) for r in order["regime"]]
     ax.bar(order["batch_id"], order["n_observations"], color=palette, width=0.85, edgecolor="none")
-    ax.set_xlabel("Batch ID (PAT_ref)")
+    ax.set_xlabel("Batch ID")
     ax.set_ylabel("Observation count")
     ax.set_title("Observations per batch")
     add_subtitle(ax, "Full dataset row counts by batch identifier")

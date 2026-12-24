@@ -11,7 +11,8 @@ import pandas as pd
 
 from indpensim_utils import (
     ARCHIVE_EXTENSIONS, MAT_EXTENSIONS, TABULAR_EXTENSIONS,
-    discover_files, human_bytes, inspect_mat_variables, safe_json_dump, sniff_delimiter, looks_like_delimited_text,
+    discover_files, human_bytes, inspect_mat_variables, looks_like_delimited_text, portable_path,
+    read_header, safe_json_dump, sniff_delimiter,
 )
 
 
@@ -58,9 +59,7 @@ def main() -> None:
                 print(f"[{index:>3}/{len(files)}] {relative}  ({human_bytes(size)})  {record['structure']}")
                 continue
             try:
-                columns = pd.read_csv(path, sep=delimiter, nrows=0, encoding="utf-8-sig", encoding_errors="replace").columns.tolist()
-            except TypeError:
-                columns = pd.read_csv(path, sep=delimiter, nrows=0, encoding="utf-8-sig").columns.tolist()
+                columns = read_header(path)
             except Exception as exc:
                 columns = []
                 record["notes"] = f"Could not read header: {exc}"
@@ -142,7 +141,7 @@ def main() -> None:
         pd.DataFrame(archive_rows).to_csv(output / "archive_contents.csv", index=False)
 
     summary = {
-        "dataset_root": str(root),
+        "dataset_root": portable_path(root),
         "file_count": len(files),
         "total_file_bytes": int(sum(item["size_bytes"] for item in manifest)),
         "total_file_size_human": human_bytes(sum(item["size_bytes"] for item in manifest)),
@@ -150,7 +149,7 @@ def main() -> None:
         "tabular_files": int(manifest_df["structure"].isin(["delimited text table", "Parquet table", "Excel workbook"]).sum()) if not manifest_df.empty else 0,
         "matlab_files": int(manifest_df["extension"].isin(MAT_EXTENSIONS).sum()) if not manifest_df.empty else 0,
         "archive_files": int(manifest_df["extension"].isin(ARCHIVE_EXTENSIONS).sum()) if not manifest_df.empty else 0,
-        "output_directory": str(output),
+        "output_directory": portable_path(output),
     }
     safe_json_dump(summary, output / "inventory_summary.json")
 
